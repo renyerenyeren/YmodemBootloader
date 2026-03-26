@@ -33,7 +33,6 @@
 #include "at24c02_driver.h"
 #include "internal_flash.h"
 #include "w25q16_driver.h"
-#include "OTA_Manager.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -133,7 +132,6 @@ int main(void)
   // W25Q16_Test();
   /*******记得删除******/
 
-  ota_manager_main();
   /* USER CODE END 2 */
 
   /* Infinite loop */

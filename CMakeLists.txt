@@ -52,10 +52,6 @@ add_subdirectory(02-Libraries)
 # 新增：引入 Adapter 模块
 # ------------------------------
 add_subdirectory(03-Adapter)
-# ------------------------------
-# 新增：引入 OTA 模块
-# ------------------------------
-add_subdirectory(04-OTA_Manager)
 
 # Link directories setup
 target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
@@ -99,10 +95,6 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
         # 新增：链接 adapter 库
         # ------------------------------
         adapter
-        # ------------------------------
-        # 新增：链接 OTAManager 库
-        # ------------------------------
-        OTAManager
 )
 
 # 生成HEX文件
