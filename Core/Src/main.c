@@ -122,15 +122,7 @@ int main(void)
   MX_I2C1_Init();
   MX_SPI1_Init();
   /* USER CODE BEGIN 2 */
-  DWT_Delay_Init();
   uart1_rx_start();
-  W25Q16_Init();
-
-  /*******测试使用******/
-  // at24c02_demo();
-  // internal_flash_demo();
-  // W25Q16_Test();
-  /*******记得删除******/
 
   /* USER CODE END 2 */
 

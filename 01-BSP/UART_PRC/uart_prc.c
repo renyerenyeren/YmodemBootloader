@@ -220,3 +220,67 @@ PUTCHAR_PROTOTYPE
 
     return ch;
 }
+
+//---------------------------------------------------------------------------
+//******************************** 测试函数 ********************************//
+#if defined(PRC_DEBUG) && defined(MYDEBUG)
+/**
+ * @brief UART DMA双缓冲回环测试
+ *
+ * 测试方法：
+ *   1. 在main.c中调用此函数进入测试模式
+ *   2. 打开串口助手 (115200, 8N1)
+ *   3. 发送任意数据，会回显并打印帧信息
+ *   4. 验证要点：
+ *      - 连续多次发送，每次都能正确接收和回发
+ *      - 发送1029字节满帧，验证DMA切换正常
+ *      - 快速连续发两帧，验证AB交替切换
+ *      - 发送超长帧(>1029)，会丢弃多余数据并继续工作
+ */
+void uart1_rx_echo_test(void)
+{
+    uart_buf_t *frame;
+    uint16_t i;
+
+    printf("\r\n=== UART DMA Dual-Buffer Echo Test ===\r\n");
+    printf("Send any data, it will be echoed back.\r\n");
+    printf("Buf size: %d bytes\r\n\r\n", UART_RX_BUF_SIZE);
+
+    while (1)
+    {
+        frame = uart1_rx_get_read_buf();
+
+        if (frame != NULL)
+        {
+            // 打印帧信息
+            printf("[RX] len=%d\r\n", frame->len);
+
+            // 打印前16字节hex（方便验证数据正确性）
+            printf("[HEX] ");
+            uint16_t dump_len = (frame->len < 16) ? frame->len : 16;
+            for (i = 0; i < dump_len; i++)
+            {
+                printf("%02X ", frame->buf[i]);
+            }
+            if (frame->len > 16)
+            {
+                printf("... (%d bytes total)", frame->len);
+            }
+            printf("\r\n");
+
+            // 回发接收到的数据（echo）
+            for (i = 0; i < frame->len; i++)
+            {
+                while (!LL_USART_IsActiveFlag_TXE(UART_HDL));
+                LL_USART_TransmitData8(UART_HDL, frame->buf[i]);
+            }
+            while (!LL_USART_IsActiveFlag_TC(UART_HDL));
+
+            printf("[TX] echo %d bytes done\r\n\r\n", frame->len);
+
+            // 释放缓冲区
+            uart1_rx_release_read_buf();
+        }
+    }
+}
+#endif

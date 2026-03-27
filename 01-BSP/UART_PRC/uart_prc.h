@@ -87,6 +87,15 @@ void  uart1_rx_release_read_buf(void);
  * 通知上层应用有新数据到达。
  */
 void  uart1_rx_idle_irq_handler(void);
+#if defined(PRC_DEBUG) && defined(MYDEBUG)
+/**
+ * @brief UART DMA双缓冲回环测试函数
+ * 用于验证双缓冲机制、DMA切换和IDLE中断是否正常工作。
+ * 该函数会进入无限循环，接收数据并回显，同时打印帧信息。
+ * 在main.c中调用即可进入测试模式。
+ */
+void uart1_rx_echo_test(void);
+#endif
 //******************************** 函数声明 ***********************************//
 
 #endif //BOOTLOADER_UART_PRC_H
