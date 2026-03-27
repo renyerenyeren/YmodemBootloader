@@ -22,7 +22,7 @@
 //---------------------------------------------------------------------------//
 //******************************** Macros ***********************************//
 // #define AT24C_DEBUG
-#ifdef  AT24C_DEBUG
+#if defined(AT24C_DEBUG) && defined(MYDEBUG)
 #define LOG_DEBUG(fmt, ...)  printf("[%s][%s:%d][DEBUG] " fmt "\r\n", \
                              LOG_TAG, __func__, __LINE__, ##__VA_ARGS__)
 #define LOG_ERROR(fmt, ...)  printf("[%s][%s:%d][ERROR] " fmt "\r\n", \

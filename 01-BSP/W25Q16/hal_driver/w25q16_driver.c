@@ -28,7 +28,7 @@
 //---------------------------------------------------------------------------//
 //******************************** Macros ***********************************//
 // #define W25Q_DEBUG
-#ifdef  W25Q_DEBUG
+#if defined(W25Q_DEBUG) && defined(MYDEBUG)
 #define LOG_DEBUG(fmt, ...)  printf("[%s][%s:%d][DEBUG] " fmt "\r\n", \
                              LOG_TAG, __func__, __LINE__, ##__VA_ARGS__)
 #define LOG_ERROR(fmt, ...)  printf("[%s][%s:%d][ERROR] " fmt "\r\n", \

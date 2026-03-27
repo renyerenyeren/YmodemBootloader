@@ -6,223 +6,209 @@
 #include "uart_prc.h"
 #include "usart.h"
 #include "stm32f4xx_ll_dma.h"
-
 #include <stdio.h>
-#include <string.h>
 //******************************** Includes *********************************//
-//---------------------------------------------------------------------------//
 //---------------------------------------------------------------------------//
 //******************************** Defines **********************************//
 #ifdef  LOG_TAG
 #undef  LOG_TAG
 #define LOG_TAG       "UART_PRC"
-#else // else of LOG_TAG
+#else
 #define LOG_TAG       "UART_PRC"
-#endif // end of LOG_TAG
+#endif
 //******************************** Defines **********************************//
 //---------------------------------------------------------------------------//
 //******************************** Macros ***********************************//
-//******************************** Macros ***********************************//
-// #define PRC_DEBUG
-#ifdef  PRC_DEBUG
+#define PRC_DEBUG
+#if defined(PRC_DEBUG) && defined(MYDEBUG)
 #define LOG_DEBUG(fmt, ...)  printf("[%s][%s:%d][DEBUG] " fmt "\r\n", \
                              LOG_TAG, __func__, __LINE__, ##__VA_ARGS__)
 #define LOG_ERROR(fmt, ...)  printf("[%s][%s:%d][ERROR] " fmt "\r\n", \
                              LOG_TAG, __func__, __LINE__, ##__VA_ARGS__)
-#define ASSERT_NOT_NULL(ptr)                 do { \
-if ((ptr) == NULL) {                              \
-LOG_ERROR("Invalid parameter: %s is NULL", #ptr); \
-while(1);}                                        \
-}while(0)
-#define ASSERT_CONDITION(cond)               do { \
-if (!(cond)) {                                    \
-LOG_ERROR("Condition failed: %s", #cond);         \
-while(1);}                                        \
-}while(0)
 #else
 #define LOG_DEBUG(fmt, ...)   ((void)0)
 #define LOG_ERROR(fmt, ...)   ((void)0)
-#define ASSERT_NOT_NULL(ptr)  ((void)0)
-#define ASSERT_CONDITION(cond) ((void)0)
 #endif
-//******************************** Macros ***********************************//
 //******************************** Macros ***********************************//
 //---------------------------------------------------------------------------//
 //******************************** 函数声明   *********************************//
+static void dma_rx_restart(uint8_t *buf_addr, uint16_t buf_size);
 //******************************** 函数声明   *********************************//
 //---------------------------------------------------------------------------//
 //******************************** Variables ********************************//
-/** UART接收帧队列，用于存储解析后的完整数据帧 */
-uart_rx_frame_queue_t uart_rx_frame_queue = {
-    .frame_head = 0,
-    .frame_tail = 0,
-    .frame_remaining = UART_RX_FRAME_NUM};
+/** 缓冲区A数据存储 */
+static uint8_t uart_rx_buf_a[UART_RX_BUF_SIZE];
+/** 缓冲区B数据存储 */
+static uint8_t uart_rx_buf_b[UART_RX_BUF_SIZE];
 
-/** UART1接收控制块，用于DMA接收缓冲区管理 */
-uart_rx_cb_t uart1_rx_cb = {
-    .data_tail = 0};
+/**
+ * @brief UART1接收控制块
+ */
+static uart_rx_ctrl_t uart1_rx_ctrl = {
+    .buf = {
+        [0] = { .buf = uart_rx_buf_a, .len = 0, .state = UART_BUF_IDLE },
+        [1] = { .buf = uart_rx_buf_b, .len = 0, .state = UART_BUF_IDLE },
+    },
+    .buf_size   = UART_RX_BUF_SIZE,
+    .active_idx = 0,
+};
 //******************************** Variables ********************************//
 //---------------------------------------------------------------------------//
 //******************************** Functions ********************************//
-
 /**
- * @brief 初始化UART1的DMA接收功能
- * 此函数用于配置DMA传输地址和长度，使能USART的DMA接收请求和空闲中断。
- * @param 无
- * @return 无
+ * @brief 重新配置并启动DMA接收流
+ * 禁用当前DMA流，清除所有中断标志，设置目标缓冲区地址和传输长度，最后重新使能流。
+ * @param[in] buf_addr DMA写入的目标缓冲区地址
+ * @param[in] buf_size DMA传输长度（字节）
  */
-void uart1_rx_start(void)
+static void dma_rx_restart(uint8_t *buf_addr, uint16_t buf_size)
 {
-    //  1. 配置DMA传输的地址和长度
-    LL_DMA_ConfigAddresses(DMA2, LL_DMA_STREAM_2,
-        (uint32_t)&UART_HDL->DR,
-        (uint32_t)&uart1_rx_cb.data_buf[uart1_rx_cb.data_tail],
-        LL_DMA_DIRECTION_PERIPH_TO_MEMORY);
-    LL_DMA_SetDataLength(DMA2, LL_DMA_STREAM_2, UART_RX_MAX_SIZE+1);
-
-    // 2. 使能USART的DMA接收请求
-    LL_USART_EnableDMAReq_RX(UART_HDL);
-
-    // 3. 使能USARTT1的空闲中断
-    LL_USART_EnableIT_IDLE(UART_HDL);
-
-    // 4. 禁用不需要的DMA传输中断
-    LL_DMA_DisableIT_HT(DMA2, LL_DMA_STREAM_2);  // 禁用半传输中断
-    LL_DMA_DisableIT_TC(DMA2, LL_DMA_STREAM_2);  // 禁用全传输中断
-
-    // 5. 启动DMA流
-    LL_DMA_EnableStream(DMA2, LL_DMA_STREAM_2);
-}
-
-/**
- * @brief 将数据帧添加到帧队列中
- * 此函数用于将新的数据帧信息复制到帧队列的尾部，并更新队列状态。
- * @param[in] frame 指向待入队的数据帧结构体的指针
- * @return 执行状态，0表示成功，1表示失败
- */
-uint8_t uart_rx_frame_enqueue(const uart_rx_frame_t *frame)
-{
-    ASSERT_NOT_NULL(frame);
-    ASSERT_CONDITION(uart_rx_frame_queue.frame_remaining != 0);
-    // 将新的数据帧添加到帧队列中
-    memcpy(&uart_rx_frame_queue.buf[uart_rx_frame_queue.frame_tail],
-           frame,
-           sizeof(uart_rx_frame_t));
-
-    uart_rx_frame_queue.frame_tail++; // 移动写指针
-    uart_rx_frame_queue.frame_tail %= UART_RX_FRAME_NUM; // 队列循环
-    uart_rx_frame_queue.frame_remaining--; // 剩余帧数减1
-
-    return 0;
-}
-
-/**
- * @brief 从帧队列中取出数据帧
- * 此函数用于从帧队列头部取出一个数据帧，并更新队列状态。
- * @param[out] frame 指向用于存储出队数据帧的结构体指针
- * @return 执行状态，0表示成功，1表示失败
- */
-uint8_t uart1_rx_frame_dequeue(uart_rx_frame_t *frame)
-{
-    ASSERT_NOT_NULL(frame);
-    if (UART_RX_FRAME_NUM == uart_rx_frame_queue.frame_remaining)
-    {
-        return 1;
-    }
-    // 从帧队列中取出一帧数据，拷贝到输出frame结构体中
-    memcpy(frame,
-           &uart_rx_frame_queue.buf[uart_rx_frame_queue.frame_head],
-           sizeof(uart_rx_frame_t));
-
-    uart_rx_frame_queue.frame_head++; // 移动读指针
-    uart_rx_frame_queue.frame_head %= UART_RX_FRAME_NUM; // 队列循环
-    uart_rx_frame_queue.frame_remaining++; // 剩余帧数加1
-
-    return 0;
-}
-
-/**
- * @brief UART1空闲中断处理函数
- * 此函数用于处理串口接收完成事件，计算接收到的数据长度，将帧信息添加到队列，
- * 并重新配置DMA以继续接收数据。
- * @param 无
- * @return 无
- */
-void uart1_rx_idle_irq_handler(void)
-{
-    uart_rx_frame_t frame;
-    uint16_t size = 0;
-
-    // 1. 清除空闲中断标志
-    LL_USART_ClearFlag_IDLE(UART_HDL);
-    // // 注意：必须先读SR，再读DR才能清除IDLE标志
-    // volatile uint32_t isr_reg = UART_HDL->SR;    // 1. 读取状态寄存器
-    // volatile uint32_t data_reg = UART_HDL->DR;   // 2. 读取数据寄存器（清除IDLE）
-    // (void)isr_reg;  // 防止编译器警告
-    // (void)data_reg;
-
-    // 2. 获取DMA剩余计数，计算实际接收的字节数
-    uint32_t dma_counter = LL_DMA_GetDataLength(DMA2, LL_DMA_STREAM_2);
-    size = (UART_RX_MAX_SIZE+1) - dma_counter;
-
-    // 3. 记录帧信息
-    frame.start = uart1_rx_cb.data_tail;
-    frame.end = uart1_rx_cb.data_tail + size - 1;
-
-    // 4. 将帧信息入队
-    uart_rx_frame_enqueue(&frame);
-
-    // 5. 更新环形缓冲区写指针
-    uart1_rx_cb.data_tail += size;
-
-    // 6. 判断环形缓冲区写指针是否回卷
-    if (UART_RX_BUF_SIZE - uart1_rx_cb.data_tail < UART_RX_MAX_SIZE+1)
-    {
-        uart1_rx_cb.data_tail = 0;
-    }
-
-    // 7. 重新配置并启动DMA接收
-    // 7.1 禁用DMA流
+    // 1. 禁用DMA流
     LL_DMA_DisableStream(DMA2, LL_DMA_STREAM_2);
-    // 7.2 等待DMA流禁用完成
+    // 2. 等待DMA流禁用完成
     while (LL_DMA_IsEnabledStream(DMA2, LL_DMA_STREAM_2));
-    // 7.3 清除所有中断标志
+
+    // 3. 清除所有中断标志
     LL_DMA_ClearFlag_TC2(DMA2);
     LL_DMA_ClearFlag_HT2(DMA2);
     LL_DMA_ClearFlag_TE2(DMA2);
     LL_DMA_ClearFlag_DME2(DMA2);
     LL_DMA_ClearFlag_FE2(DMA2);
-    // 7.4 重新配置DMA传输
+
+    // 4. 重新配置DMA传输
     LL_DMA_ConfigAddresses(DMA2, LL_DMA_STREAM_2,
-         (uint32_t)&UART_HDL->DR,
-         (uint32_t)&uart1_rx_cb.data_buf[uart1_rx_cb.data_tail],
-         LL_DMA_DIRECTION_PERIPH_TO_MEMORY);
-    LL_DMA_SetDataLength(DMA2, LL_DMA_STREAM_2, UART_RX_MAX_SIZE+1);
-    // 7.5 使能DMA流
+        (uint32_t)&UART_HDL->DR,
+        (uint32_t)buf_addr,
+        LL_DMA_DIRECTION_PERIPH_TO_MEMORY);
+    LL_DMA_SetDataLength(DMA2, LL_DMA_STREAM_2, buf_size);
+
+    // 6. 启动DMA流
     LL_DMA_EnableStream(DMA2, LL_DMA_STREAM_2);
 }
 
-// 编译器兼容性宏定义：适配GCC与其他编译器（如MDK-ARM的ARMCC）
-#ifdef __GNUC__  // 识别GCC编译器（CLion/STM32CubeIDE等使用）
-#define PUTCHAR_PROTOTYPE int __io_putchar(int ch)  // GCC下使用__io_putchar（HAL库标准弱函数名）
-#else  // 识别非GCC编译器（如MDK的ARMCC）
-#define PUTCHAR_PROTOTYPE int fputc(int ch, FILE *f)  // 非GCC下使用fputc（标准库原生函数名）
-#endif /* __GNUC__*/
+/**
+ * @brief 初始化UART1的DMA接收功能
+ * 重置双缓冲区状态，禁用DMA传输中断，启动DMA指向缓冲区0，并使能UART的DMA接收请求和空闲中断。
+ */
+void uart1_rx_start(void)
+{
+    // 1. 重置控制块
+    uart1_rx_ctrl.buf[0].state = UART_BUF_IDLE;
+    uart1_rx_ctrl.buf[0].len   = 0;
+    uart1_rx_ctrl.buf[1].state = UART_BUF_IDLE;
+    uart1_rx_ctrl.buf[1].len   = 0;
+    uart1_rx_ctrl.active_idx   = 0;
 
-/******************************************************************
+    // 2. 禁用不需要的DMA传输中断
+    LL_DMA_DisableIT_HT(DMA2, LL_DMA_STREAM_2);  // 禁用半传输中断
+    LL_DMA_DisableIT_TC(DMA2, LL_DMA_STREAM_2);  // 禁用全传输中断
+
+    // 3. 配置并启动DMA，写入buf[0]
+    dma_rx_restart(uart1_rx_ctrl.buf[0].buf, uart1_rx_ctrl.buf_size);
+
+    // 4. 使能USART的DMA接收请求
+    LL_USART_EnableDMAReq_RX(UART_HDL);
+
+    // 5. 使能USART1的空闲中断
+    LL_USART_EnableIT_IDLE(UART_HDL);
+}
+
+/**
+ * @brief USART1空闲中断处理函数
+ * 清除空闲中断标志，计算实际接收字节数，将当前活动缓冲区标记为FULL，若另一个缓冲区空闲则切换并重启DMA，
+ * 否则表示数据溢出并记录错误。
+ */
+void uart1_rx_idle_irq_handler(void)
+{
+    uint8_t  idle_idx;
+
+    // 1. 清除空闲中断标志
+    LL_USART_ClearFlag_IDLE(UART_HDL);
+
+    // 2. 获取DMA剩余计数，计算实际接收的字节数
+    uint32_t dma_counter = LL_DMA_GetDataLength(DMA2, LL_DMA_STREAM_2);
+    uint16_t recv_len = uart1_rx_ctrl.buf_size - (uint16_t)dma_counter;
+
+    // 3. 无效数据（长度为0），直接重启DMA
+    if (recv_len == 0)
+    {
+        dma_rx_restart(uart1_rx_ctrl.buf[uart1_rx_ctrl.active_idx].buf,
+                       uart1_rx_ctrl.buf_size);
+        return;
+    }
+
+    // 4. 记录有效数据长度，将当前DMA目标标记为FULL
+    uart1_rx_ctrl.buf[uart1_rx_ctrl.active_idx].len   = recv_len;
+    uart1_rx_ctrl.buf[uart1_rx_ctrl.active_idx].state = UART_BUF_FULL;
+    LOG_DEBUG("buf[%d] FULL, len=%d", uart1_rx_ctrl.active_idx, recv_len);
+
+    // 5. 计算另一个缓冲区的索引
+    idle_idx = 1- uart1_rx_ctrl.active_idx;
+
+    // 6. 检查另一个缓冲区是否可用
+    if (uart1_rx_ctrl.buf[idle_idx].state != UART_BUF_IDLE)
+    {
+        // 两个缓冲区都为FULL（应用层处理过慢），无法切换
+        LOG_ERROR("Both buffers FULL, data lost");
+        return;
+    }
+
+    // 7. 切换active_idx并重启DMA
+    uart1_rx_ctrl.active_idx = idle_idx;
+    dma_rx_restart(uart1_rx_ctrl.buf[idle_idx].buf, uart1_rx_ctrl.buf_size);
+}
+
+/**
+ * @brief 获取一个已接收完成的缓冲区
+ * 返回第一个状态为FULL的缓冲区指针，若没有则返回NULL。
+ * @return uart_buf_t* 指向已满缓冲区的指针，若无数据则返回NULL
+ */
+uart_buf_t *uart1_rx_get_read_buf(void)
+{
+    if (uart1_rx_ctrl.buf[0].state == UART_BUF_FULL)
+    {
+        return &uart1_rx_ctrl.buf[0];
+    }
+    if (uart1_rx_ctrl.buf[1].state == UART_BUF_FULL)
+    {
+        return &uart1_rx_ctrl.buf[1];
+    }
+    return NULL;
+}
+
+/**
+ * @brief 释放当前已读取的缓冲区
+ * 将状态为FULL的缓冲区重置为IDLE并清零长度，使其可被DMA重新使用。
+ */
+void uart1_rx_release_read_buf(void)
+{
+    if (uart1_rx_ctrl.buf[0].state == UART_BUF_FULL)
+    {
+        uart1_rx_ctrl.buf[0].state = UART_BUF_IDLE;
+        uart1_rx_ctrl.buf[0].len   = 0;
+    }
+    else if (uart1_rx_ctrl.buf[1].state == UART_BUF_FULL)
+    {
+        uart1_rx_ctrl.buf[1].state = UART_BUF_IDLE;
+        uart1_rx_ctrl.buf[1].len   = 0;
+    }
+}
+
+//******************************** Printf重定向 ********************************//
+
+// 编译器兼容性宏定义：适配GCC与其他编译器（如MDK-ARM的ARMCC）
+#ifdef __GNUC__
+#define PUTCHAR_PROTOTYPE int __io_putchar(int ch)
+#else
+#define PUTCHAR_PROTOTYPE int fputc(int ch, FILE *f)
+#endif
+
+/**
  * @brief  重定向C标准库printf函数到UART_HDL
- *         功能：让printf输出的字符通过串口1发送，实现串口打印调试
- * @param  适配不同编译器：
- *         - GCC：ch = 要发送的单个ASCII字符
- *         - 非GCC：ch = 要发送的单个ASCII字符；f = 输出流（单片机中无用，仅满足函数原型）
- * @retval 返回发送成功的字符（满足C标准库底层调用校验要求）
-******************************************************************/
+ *         使用LL库轮询方式发送单个字符，实现串口打印调试
+ */
 PUTCHAR_PROTOTYPE
 {
-    // // 阻塞式发送单个字符到UART_HDL
-    // HAL_UART_Transmit(&huart1, (uint8_t *)&ch, 1, 0xFFFF);  // 0xFFFF为最大超时时间（65535ms）
-    // return ch;  // 必须返回发送的字符，确保标准库正常工作
-    // 使用LL库轮询方式发送单个字符到UART_HDL
     // 1. 等待发送缓冲区为空（TXE标志置位）
     while (!LL_USART_IsActiveFlag_TXE(UART_HDL));
 
@@ -232,5 +218,5 @@ PUTCHAR_PROTOTYPE
     // 3. 等待发送完成（TC标志置位）
     while (!LL_USART_IsActiveFlag_TC(UART_HDL));
 
-    return ch;  // 必须返回发送的字符，确保标准库正常工作
+    return ch;
 }

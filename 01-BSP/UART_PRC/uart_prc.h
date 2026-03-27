@@ -10,54 +10,83 @@
 //******************************** Includes *********************************//
 //---------------------------------------------------------------------------//
 //******************************** Defines **********************************//
-#define UART_RX_BUF_SIZE 5120    // 缓冲区的字节大小
-#define UART_RX_FRAME_NUM 20     // 缓冲区池大小  >=2
-#define UART_RX_MAX_SIZE 256     // 一帧数据最大字节数
-
+/** Ymodem协议最大数据包长度: 1(SOH/STX) + 1(序号) + 1(反序号) + 1024(数据) + 2(CRC16) = 1029 */
+#define UART_RX_BUF_SIZE     1029
 #define UART_HDL   USART1
 //******************************** Defines **********************************//
 //---------------------------------------------------------------------------//
 //******************************** Typedefs *********************************//
-/** UART接收帧结构体，记录单个数据帧在缓冲区中的位置信息 */
+/**
+ * @brief UART缓冲区状态枚举
+ */
+typedef enum
+{
+    UART_BUF_IDLE = 0,  ///< 缓冲区空闲（可被DMA写入或已被CPU读取完毕）
+    UART_BUF_FULL       ///< 缓冲区已满（等待CPU读取处理）
+} uart_buf_state_t;
+
+/**
+ * @brief UART单缓冲区描述符结构体
+ * 用于描述单个接收缓冲区的状态和数据信息
+ */
 typedef struct
 {
-    uint32_t start; // 一帧数据在buf中的起始索引
-    uint32_t end;   // 一帧数据在buf中的结束索引
-} uart_rx_frame_t;
-
-/** UART接收帧队列结构体，管理多个完整数据帧的环形队列 */
-typedef struct
-{
-
-    uart_rx_frame_t buf[UART_RX_FRAME_NUM]; // 帧数组 20帧
-    uint16_t frame_head;     // 读指针（应用层读取）
-    uint16_t frame_tail;     // 写指针（中断写入）
-    uint8_t frame_remaining; // 剩余可存储帧数
-} uart_rx_frame_queue_t;
-
-/** UART接收控制块结构体，用于DMA接收缓冲区管理 */
-typedef struct
-{
-    uint8_t data_buf[UART_RX_BUF_SIZE]; // 5KB缓冲区
-    uint32_t data_tail;                 // DMA写入位置
-} uart_rx_cb_t;
+    uint8_t         *buf;   ///< 指向实际存储数据的数组地址
+    uint16_t         len;   ///< 当前缓冲区内有效数据的长度
+    uart_buf_state_t state; ///< 缓冲区当前的状态（空闲或已满）
+} uart_buf_t;
 //******************************** Typedefs *********************************//
 //---------------------------------------------------------------------------//
 //**************************** Interface Structs ****************************//
 //**************************** Interface Structs ****************************//
 //---------------------------------------------------------------------------//
 //******************************** Classes **********************************//
+/**
+ * @brief UART接收控制块结构体
+ * 用于管理DMA双缓冲接收机制
+ */
+typedef struct
+{
+    uart_buf_t buf[2];      ///< 双缓冲区描述符数组（buf[0] 和 buf[1] 交替使用）
+    uint16_t  buf_size;     ///< 每个缓冲区的总容量（字节），通常等于 UART_RX_BUF_SIZE
+    uint8_t   active_idx;   ///< 当前DMA正在写入的目标缓冲区索引 (0 或 1)
+} uart_rx_ctrl_t;
 //******************************** Classes **********************************//
 //---------------------------------------------------------------------------//
 //**************************** Extern Variables *****************************//
-extern uart_rx_cb_t uart1_rx_cb;
 //**************************** Extern Variables *****************************//
 //---------------------------------------------------------------------------//
 //******************************** 函数声明 ***********************************//
-void uart1_rx_start(void);
-uint8_t uart_rx_frame_enqueue(const uart_rx_frame_t *frame);
-uint8_t uart1_rx_frame_dequeue(uart_rx_frame_t *frame);
-void uart1_rx_idle_irq_handler(void);
+/**
+ * @brief 初始化并启动UART1的DMA接收
+ * 该函数通常在系统初始化阶段调用，配置DMA并开启双缓冲模式。
+ * DMA会自动将数据填充到 uart_rx_ctrl_t 管理的两个缓冲区中。
+ */
+void  uart1_rx_start(void);
+
+/**
+ * @brief 获取当前可供读取的接收缓冲区
+ * @return 指向 uart_buf_t 的指针，包含数据地址和长度。如果没有数据可读，返回NULL。
+ * 当CPU需要处理接收到的数据（如解析Ymodem包）时调用此函数。
+ * 该函数会检查哪个缓冲区处于 FULL 状态并返回其指针。
+ */
+uart_buf_t *uart1_rx_get_read_buf(void);
+
+/**
+ * @brief 释放已读取完毕的缓冲区
+ * 当CPU处理完 uart1_rx_get_read_buf 返回的数据后，必须调用此函数。
+ * 它会将对应缓冲区的状态标记为 IDLE，使其可以被DMA重新覆盖写入。
+ */
+void  uart1_rx_release_read_buf(void);
+
+/**
+ * @brief UART空闲中断（IDLE IE）回调处理函数
+ * 当UART总线检测到空闲（即一帧数据接收完毕）时触发。
+ * 该函数通常在 USART1_IRQHandler 中被调用。
+ * 它的作用是计算当前DMA接收到的实际数据长度，并切换双缓冲区状态，
+ * 通知上层应用有新数据到达。
+ */
+void  uart1_rx_idle_irq_handler(void);
 //******************************** 函数声明 ***********************************//
 
 #endif //BOOTLOADER_UART_PRC_H
