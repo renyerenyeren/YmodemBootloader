@@ -18,4 +18,5 @@ target_link_libraries(BootManager PRIVATE
         # 链接硬件驱动库
         bsp
         libraries
+        STM32_Drivers
 )
