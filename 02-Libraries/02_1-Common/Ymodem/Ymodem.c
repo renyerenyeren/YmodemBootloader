@@ -427,6 +427,12 @@ static uint8_t process_data(ymodem_packet_t *packet, uint32_t file_addr, uint32_
         write_len = packet->data_len;
     }
 
+    // Flash扇区对齐擦除
+    if (file_addr % 0x1000 == 0)
+    {
+        W25Q16_SectorErase(file_addr);
+    }
+
     // 零拷贝：直接使用packet->data指针写入Flash
     // data_ptr可能指向UART DMA缓冲区或静态缓冲区packet_buf
     status = W25Q16_PageProgram(file_addr, packet->data, write_len);
