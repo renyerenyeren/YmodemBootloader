@@ -1,0 +1,8 @@
+//
+// Created by redmiX on 2026/3/28.
+//
+
+#ifndef BOOTLOADER_BOOTMANAGER_H
+#define BOOTLOADER_BOOTMANAGER_H
+
+#endif //BOOTLOADER_BOOTMANAGER_H
