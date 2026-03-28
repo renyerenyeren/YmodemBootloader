@@ -40,6 +40,13 @@
 //---------------------------------------------------------------------------//
 //******************************** 函数声明   *********************************//
 /**
+ * @brief 计算CRC16校验码(XMODEM多项式)
+ * @param data 数据缓冲区
+ * @param len 数据长度
+ * @return CRC16校验值
+ */
+static uint16_t Ymodem_CRC16(const uint8_t *data, uint16_t len);
+/**
  * @brief 串口发送单个字节
  * @param byte 要发送的字节
  */
@@ -97,7 +104,7 @@ static uint16_t packet_buf_len = 0;
  * @param len 数据长度
  * @return CRC16校验值
  */
-uint16_t Ymodem_CRC16(const uint8_t *data, uint16_t len)
+static uint16_t Ymodem_CRC16(const uint8_t *data, uint16_t len)
 {
     uint16_t crc = CRC_INIT;
     uint16_t i, j;
@@ -269,8 +276,8 @@ static int16_t recv_packet(ymodem_packet_t *packet)
         if (frame != NULL)
         {
             // 当前UART帧有数据
-            uint16_t avail = frame->len;
-            uint16_t need = data_size - i;
+            uint16_t avail = frame->len;      // 帧中剩余可用字节数
+            uint16_t need = data_size - i;    // 还需要读取的字节数
 
             if (avail >= need)
             {
