@@ -52,6 +52,10 @@ add_subdirectory(02-Libraries)
 # 新增：引入 Adapter 模块
 # ------------------------------
 add_subdirectory(03-Adapter)
+# ------------------------------
+# 新增：引入 Tasks 模块
+# ------------------------------
+add_subdirectory(04-Tasks)
 
 # Link directories setup
 target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
@@ -95,6 +99,10 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
         # 新增：链接 adapter 库
         # ------------------------------
         adapter
+        # ------------------------------
+        # 新增：链接 Tasks 库
+        # ------------------------------
+        Tasks
 )
 
 # 生成HEX文件
