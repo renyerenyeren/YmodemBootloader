@@ -5,6 +5,8 @@ add_subdirectory(02_1-Common/DWT_delay)
 # 引入 Common-Ymodem 子模块
 add_subdirectory(02_1-Common/Ymodem)
 
+# 引入 ThirdParty-AES 子模块
+add_subdirectory(02_2-ThirdParty/AES)
 
 
 # ------------------------------
@@ -21,6 +23,7 @@ target_link_libraries(libraries INTERFACE
         Ymodem
 
         ##ThirdParty
+        aes
 
 )
 
