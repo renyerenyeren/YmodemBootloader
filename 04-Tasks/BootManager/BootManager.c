@@ -5,6 +5,8 @@
 //******************************** Includes *********************************//
 #include "BootManager.h"
 #include <stdint.h>
+
+#include "at24c02_driver.h"
 #include "stm32f4xx.h"
 #include "main.h"
 //******************************** Includes *********************************//
@@ -115,5 +117,17 @@ void JumpToApp(void)
 
 void OTA_StateManager(void)
 {
+    uint8_t ota_state = NO_APP_UPDATE;
+
+    AT24C_ReadOneByte(0x00, &ota_state);
+
+    switch (ota_state)
+    {
+    case NO_APP_UPDATE:
+        if (0)  // TODO：这里的判断应该是按键按下
+        {
+
+        }
+    }
 
 }
