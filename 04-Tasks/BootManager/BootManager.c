@@ -197,11 +197,13 @@ void OTA_StateManager(void)
 
         // 5 将B区的新固件写入内部Flash并跳转到应用
         ExB_To_App(new_fl_size);
+        AT24C_WriteBytes(EEPROM_CURR_APP_SIZE_ADDR, (uint8_t *)&new_fl_size, 4);
         JumpToApp();
 
         // 6 如果新固件启动失败，则启动备份的旧固件
         // 启动back up
         ExA_To_App(old_fl_size);
+        AT24C_WriteBytes(EEPROM_CURR_APP_SIZE_ADDR, (uint8_t *)&old_fl_size, 4);
         JumpToApp();
 
         break;
@@ -224,6 +226,7 @@ void OTA_StateManager(void)
 
         // 4 将B区的新固件写入内部Flash并跳转到应用
         ExB_To_App(new_fl_size);
+        AT24C_WriteBytes(EEPROM_CURR_APP_SIZE_ADDR, (uint8_t *)&new_fl_size, 4);
         JumpToApp();
 
         break;
@@ -251,11 +254,13 @@ void OTA_StateManager(void)
 
         // 4 将B区的新固件写入内部Flash并跳转到应用
         ExB_To_App(new_fl_size);
+        AT24C_WriteBytes(EEPROM_CURR_APP_SIZE_ADDR, (uint8_t *)&new_fl_size, 4);
         JumpToApp();
 
         // 5 如果新固件启动失败，则启动备份的旧固件
         // 启动back up
         ExA_To_App(old_fl_size);
+        AT24C_WriteBytes(EEPROM_CURR_APP_SIZE_ADDR, (uint8_t *)&old_fl_size, 4);
         JumpToApp();
 
         break;
