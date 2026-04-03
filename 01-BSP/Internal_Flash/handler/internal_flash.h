@@ -7,6 +7,8 @@
 
 //******************************** Includes *********************************//
 #include <stdint.h>
+
+#include "flash_lite.h"
 //******************************** Includes *********************************//
 //---------------------------------------------------------------------------//
 //******************************** Defines **********************************//
@@ -29,9 +31,9 @@
 //---------------------------------------------------------------------------//
 //******************************** 函数声明 ***********************************//
 // 核心接口
-uint8_t flash_parta_erase(void);
-uint8_t flash_program_word(uint32_t addr, const uint32_t *data, uint32_t len);
-uint8_t flash_read_words(uint32_t addr, uint32_t *data, uint32_t len);
+flash_status_t flash_parta_erase(void);
+flash_status_t flash_program_word(uint32_t addr, const uint32_t *data, uint32_t len);
+flash_status_t flash_read_words(uint32_t addr, uint32_t *data, uint32_t len);
 // 单元测试接口
 void internal_flash_demo(void);
 //******************************** 函数声明 ***********************************//

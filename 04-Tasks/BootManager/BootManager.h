@@ -11,6 +11,7 @@
 //---------------------------------------------------------------------------//
 //******************************** Defines **********************************//
 #define APP_START_ADDR      0x08008000
+#define MAX_APP_SIZE        0x78000     /* 最大固件大小（字节） */
 
 /* EEPROM 地址定义 */
 #define EEPROM_OTA_STATE_ADDR         0x00U   /* OTA状态，1字节 */
@@ -53,9 +54,9 @@ typedef enum: uint8_t
 void JumpToApp(void);
 void OTA_StateManager(void);
 OTA_Status_t ExA_To_ExB_AES(uint32_t fl_size);
-OTA_Status_t ExB_To_App(void);
-OTA_Status_t ExA_To_App(void);
-OTA_Status_t App_To_ExA(int32_t fl_size);
+OTA_Status_t App_To_ExA(uint32_t fl_size);
+OTA_Status_t ExB_To_App(uint32_t fl_size);
+OTA_Status_t ExA_To_App(uint32_t fl_size);
 //******************************** 函数声明 ***********************************//
 
 #endif //BOOTLOADER_BOOTMANAGER_H

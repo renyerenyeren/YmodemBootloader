@@ -8,9 +8,11 @@
 
 #include "AES.h"
 #include "at24c02_driver.h"
+#include "internal_flash.h"
 #include "stm32f4xx.h"
 #include "main.h"
 #include "w25q16_driver.h"
+#include "Ymodem.h"
 //******************************** Includes *********************************//
 //---------------------------------------------------------------------------//
 //******************************** Defines **********************************//
@@ -40,9 +42,13 @@ static void BootLoader_Clear_optimized(void);
 //******************************** 函数声明   *********************************//
 //---------------------------------------------------------------------------//
 //******************************** Variables ********************************//
-unsigned char IV[16]={0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32};
-unsigned char Key[32]={0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,\
-                       0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32};
+unsigned char IV[16]={
+0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32
+};
+unsigned char Key[32]={
+0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,
+0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32
+};
 
 uint8_t  g_MemReadbuffer[4096];
 //******************************** Variables ********************************//
@@ -93,7 +99,6 @@ void JumpToApp(void)
     uint32_t app_stack_top = *(uint32_t *)(APP_START_ADDR);
 
     // 2. 打印调试信息，验证地址和栈顶值
-    LOG_DEBUG("addr地址：%lx\r\n", addr);
     LOG_DEBUG("读取到的应用栈顶：%lx\r\n", app_stack_top);
 
     // 3. 校验栈顶指针是否在合法的RAM范围内
@@ -125,16 +130,87 @@ void JumpToApp(void)
 void OTA_StateManager(void)
 {
     uint8_t ota_state = NO_APP_UPDATE;
+    uint32_t new_fl_size = 0;
+    uint32_t old_fl_size = 0;
+    OTA_Status_t ret;
 
-    AT24C_ReadOneByte(0x00, &ota_state);
+    AT24C_ReadOneByte(EEPROM_OTA_STATE_ADDR, &ota_state);
 
     switch (ota_state)
     {
     case NO_APP_UPDATE:
-        if (0)  // TODO：这里的判断应该是按键按下
+        if (0)  // TODO：这里的判断应该是如果没有按键按下
         {
-
+            JumpToApp();
         }
+
+        new_fl_size = Ymodem_Receive(BLOCK_A_START_ADDR, MAX_APP_SIZE);
+        ret = ExA_To_ExB_AES(new_fl_size);
+        if (ret != OTA_OK)
+        {
+            LOG_ERROR("Boot dowload failed");
+            JumpToApp();
+        }
+
+        AT24C_ReadBytes(EEPROM_CURR_APP_SIZE_ADDR, (uint8_t *)&old_fl_size, 4);
+        ret = App_To_ExA(old_fl_size);
+        if (ret != OTA_OK)
+        {
+            LOG_ERROR("app back up error");
+            JumpToApp();
+        }
+
+        ExB_To_App(new_fl_size);
+        JumpToApp();
+
+        // 启动back up
+        ExA_To_App(old_fl_size);
+        JumpToApp();
+
+        break;
+
+    case APP_DOWNLOADING:
+        LOG_ERROR("Boot dowload failed");
+        JumpToApp();
+
+        new_fl_size = Ymodem_Receive(BLOCK_A_START_ADDR, MAX_APP_SIZE);
+        ret = ExA_To_ExB_AES(new_fl_size);
+        if (ret != OTA_OK)
+        {
+            LOG_ERROR("Boot dowload failed");
+            JumpToApp();
+        }
+
+        ExB_To_App(new_fl_size);
+        JumpToApp();
+
+        break;
+
+    case APP_DOWNLOAD_COMPLETE:
+        AT24C_ReadBytes(EEPROM_NEW_APP_SIZE_ADDR, (uint8_t *)&new_fl_size, 4);
+        ret = ExA_To_ExB_AES(new_fl_size);
+        if (ret != OTA_OK)
+        {
+            LOG_ERROR("Boot dowload failed");
+            JumpToApp();
+        }
+
+        AT24C_ReadBytes(EEPROM_CURR_APP_SIZE_ADDR, (uint8_t *)&old_fl_size, 4);
+        ret = App_To_ExA(old_fl_size);
+        if (ret != OTA_OK)
+        {
+            LOG_ERROR("app back up error");
+            JumpToApp();
+        }
+
+        ExB_To_App(new_fl_size);
+        JumpToApp();
+
+        // 启动back up
+        ExA_To_App(old_fl_size);
+        JumpToApp();
+
+        break;
     }
 
 }
@@ -150,7 +226,7 @@ OTA_Status_t ExA_To_ExB_AES(uint32_t fl_size)
     uint8_t *pu8_IV_IN_OUT = IV;
     uint8_t *pu8_key256bit = Key;
 
-    if (fl_size == 0 || fl_size >  0x78000 - 1)
+    if (fl_size == 0 || fl_size >  MAX_APP_SIZE-1)
     {
         LOG_ERROR("fl_size error");
         return OTA_ERR_SIZE_INVALID;
@@ -184,7 +260,6 @@ OTA_Status_t ExA_To_ExB_AES(uint32_t fl_size)
                 g_MemReadbuffer + i, pu8_key256bit);
         }
 
-
         // 计算本次应写入B区的明文字节数（注意最后一次可能包含填充）
         uint32_t write_len = read_len;
         if (total_read_enc + read_len > AppSize) {
@@ -206,6 +281,112 @@ OTA_Status_t ExA_To_ExB_AES(uint32_t fl_size)
 
         total_read_enc += read_len;
         total_written += write_len;
+    }
+    return OTA_OK;
+}
+
+OTA_Status_t App_To_ExA(uint32_t fl_size)
+{
+    w25q_status_t status;
+
+    if (fl_size == 0 || fl_size >  MAX_APP_SIZE-1)
+    {
+        LOG_ERROR("fl_size error");
+        return OTA_ERR_SIZE_INVALID;
+    }
+
+    status = W25Q16_WriteData(BLOCK_A_START_ADDR,
+        (uint8_t*)APP_START_ADDR, fl_size);
+    if (status != W25Q_OK)
+    {
+        LOG_ERROR("Write failed at 0x%08X", BLOCK_A_START_ADDR);
+        return OTA_ERR_WRITE_FAILED;
+    }
+    return OTA_OK;
+}
+
+OTA_Status_t ExB_To_App(uint32_t fl_size)
+{
+    flash_status_t flash_status;
+    w25q_status_t w25q_status;
+    uint32_t total_read_enc = 0;
+
+    if (fl_size == 0 || fl_size >  MAX_APP_SIZE-1)
+    {
+        LOG_ERROR("fl_size error");
+        return OTA_ERR_SIZE_INVALID;
+    }
+
+    flash_status = flash_parta_erase();
+    if (flash_status != FLASH_OK)
+    {
+        LOG_ERROR("flash erase failed");
+        return OTA_ERR_ERASE_FAILED;
+    }
+
+    uint32_t enc_total = (fl_size + 3) / 4 * 4;
+    while (total_read_enc < enc_total)
+    {
+        uint32_t remain_enc = enc_total - total_read_enc;
+        uint32_t read_len = (remain_enc > 4096) ? 4096 : remain_enc;
+        w25q_status = W25Q16_ReadData(BLOCK_B_START_ADDR+total_read_enc,
+            g_MemReadbuffer, read_len);
+        if (w25q_status != W25Q_OK)
+        {
+            LOG_ERROR("w25q read error");
+            return OTA_ERR_READ_FAILED;
+        }
+        flash_status = flash_program_word(APP_START_ADDR+total_read_enc,
+                (uint32_t*)(g_MemReadbuffer), read_len/4);
+        if (flash_status != FLASH_OK)
+        {
+            LOG_ERROR("flash progarm error");
+            return OTA_ERR_WRITE_FAILED;
+        }
+        total_read_enc += read_len;
+    }
+    return OTA_OK;
+}
+
+OTA_Status_t ExA_To_App(uint32_t fl_size)
+{
+    flash_status_t flash_status;
+    w25q_status_t w25q_status;
+    uint32_t total_read_enc = 0;
+
+    if (fl_size == 0 || fl_size >  MAX_APP_SIZE-1)
+    {
+        LOG_ERROR("fl_size error");
+        return OTA_ERR_SIZE_INVALID;
+    }
+
+    flash_status = flash_parta_erase();
+    if (flash_status != FLASH_OK)
+    {
+        LOG_ERROR("flash erase failed");
+        return OTA_ERR_ERASE_FAILED;
+    }
+
+    uint32_t enc_total = (fl_size + 3) / 4 * 4;
+    while (total_read_enc < enc_total)
+    {
+        uint32_t remain_enc = enc_total - total_read_enc;
+        uint32_t read_len = (remain_enc > 4096) ? 4096 : remain_enc;
+        w25q_status = W25Q16_ReadData(BLOCK_A_START_ADDR+total_read_enc,
+            g_MemReadbuffer, read_len);
+        if (w25q_status != W25Q_OK)
+        {
+            LOG_ERROR("w25q read error");
+            return OTA_ERR_READ_FAILED;
+        }
+        flash_status = flash_program_word(APP_START_ADDR+total_read_enc,
+                (uint32_t*)(g_MemReadbuffer), read_len/4);
+        if (flash_status != FLASH_OK)
+        {
+            LOG_ERROR("flash progarm error");
+            return OTA_ERR_WRITE_FAILED;
+        }
+        total_read_enc += read_len;
     }
     return OTA_OK;
 }

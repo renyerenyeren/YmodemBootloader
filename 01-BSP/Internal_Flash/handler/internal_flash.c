@@ -62,7 +62,7 @@ __STATIC_INLINE bool is_valid_address(uint32_t addr)
  * 此函数用于擦除Flash的Part A区域，该区域用于存储特定的程序分区数据
  * @return uint8_t 操作状态，0表示擦除成功，1表示擦除失败
  */
-uint8_t flash_parta_erase(void)
+flash_status_t flash_parta_erase(void)
 {
     flash_erase_cfg_t cfg = {
         .start_sector = FLASH_PARTA_START_SECTOR,
@@ -80,7 +80,7 @@ uint8_t flash_parta_erase(void)
  * @param[in] len 要编程的字数（32位字）
  * @return uint8_t 操作状态，0表示编程成功，1表示编程失败
  */
-uint8_t flash_program_word(uint32_t addr, const uint32_t *data, uint32_t len)
+flash_status_t flash_program_word(uint32_t addr, const uint32_t *data, uint32_t len)
 {
     // 1. 参数验证
     if (!data || !len) return 1;
@@ -99,7 +99,7 @@ uint8_t flash_program_word(uint32_t addr, const uint32_t *data, uint32_t len)
  * @param[in] len 要读取的字数（32位字）
  * @return uint8_t 操作状态，0表示读取成功，1表示读取失败
  */
-uint8_t flash_read_words(uint32_t addr, uint32_t *data, uint32_t len)
+flash_status_t flash_read_words(uint32_t addr, uint32_t *data, uint32_t len)
 {
     // 1. 参数验证
     if (!data || !len) return 1;
