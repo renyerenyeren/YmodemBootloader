@@ -131,3 +131,26 @@ void OTA_StateManager(void)
     }
 
 }
+
+unsigned char IV[16]={0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32};
+unsigned char Key[32]={0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,\
+                       0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32};
+
+int8_t ExA_To_ExB_AES(int32_t fl_size)
+{
+    uint8_t temp[16];
+    uint16_t ReadTime = 0, ReadDataCount = 0;
+    uint32_t AppSize = 0;
+    uint16_t ReadMemorySize = 0;
+    uint32_t ReadMemoryIndex = 0;
+    uint8_t *pu8_IV_IN_OUT = IV;
+    uint8_t *pu8_key256bit = Key;
+
+    if (fl_size <= 0)
+    {
+        return -1;
+    }
+
+
+
+}

@@ -11,9 +11,15 @@
 //******************************** Defines **********************************//
 #define APP_START_ADDR      0x08008000
 
+/* EEPROM 地址定义 */
+#define EEPROM_OTA_STATE_ADDR         0x00U   /* OTA状态，1字节 */
+#define EEPROM_NEW_APP_SIZE_ADDR      0x01U   /* 待更新App大小，4字节 */
+#define EEPROM_CURR_APP_SIZE_ADDR     0x05U   /* 当前App大小，4字节 */
+
 #define NO_APP_UPDATE               0x00
 #define APP_DOWNLOADING             0x11
 #define APP_DOWNLOAD_COMPLETE       0x22
+#include <stdint.h>
 //******************************** Defines **********************************//
 //---------------------------------------------------------------------------//
 //******************************** Typedefs *********************************//
@@ -30,6 +36,11 @@
 //---------------------------------------------------------------------------//
 //******************************** 函数声明 ***********************************//
 void JumpToApp(void);
+void OTA_StateManager(void);
+int8_t ExA_To_ExB_AES(int32_t fl_size);
+int8_t ExB_To_App(void);
+int8_t ExA_To_App(void);
+int8_t App_To_ExA(int32_t fl_size);
 //******************************** 函数声明 ***********************************//
 
 #endif //BOOTLOADER_BOOTMANAGER_H
