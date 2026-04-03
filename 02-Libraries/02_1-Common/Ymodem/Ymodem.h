@@ -39,7 +39,7 @@
 /**
  * @brief Ymodem接收状态枚举
  */
-typedef enum
+typedef enum: uint8_t
 {
     YMODEM_STATE_IDLE = 0,        ///< 空闲状态
     YMODEM_STATE_INIT,            ///< 初始化阶段(接收文件信息包)

@@ -6,9 +6,11 @@
 #include "BootManager.h"
 #include <stdint.h>
 
+#include "AES.h"
 #include "at24c02_driver.h"
 #include "stm32f4xx.h"
 #include "main.h"
+#include "w25q16_driver.h"
 //******************************** Includes *********************************//
 //---------------------------------------------------------------------------//
 //******************************** Defines **********************************//
@@ -38,6 +40,11 @@ static void BootLoader_Clear_optimized(void);
 //******************************** 函数声明   *********************************//
 //---------------------------------------------------------------------------//
 //******************************** Variables ********************************//
+unsigned char IV[16]={0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32};
+unsigned char Key[32]={0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,\
+                       0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32};
+
+uint8_t  g_MemReadbuffer[4096];
 //******************************** Variables ********************************//
 //---------------------------------------------------------------------------//
 //******************************** Functions ********************************//
@@ -132,25 +139,73 @@ void OTA_StateManager(void)
 
 }
 
-unsigned char IV[16]={0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32};
-unsigned char Key[32]={0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,\
-                       0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32,0x31,0X32};
-
-int8_t ExA_To_ExB_AES(int32_t fl_size)
+OTA_Status_t ExA_To_ExB_AES(uint32_t fl_size)
 {
-    uint8_t temp[16];
-    uint16_t ReadTime = 0, ReadDataCount = 0;
     uint32_t AppSize = 0;
-    uint16_t ReadMemorySize = 0;
-    uint32_t ReadMemoryIndex = 0;
+    uint32_t total_read_enc = 0;   // 已读取的密文字节数
+    uint32_t total_written = 0;    // 已写入B区的明文字节数
+
+    w25q_status_t status;
+
     uint8_t *pu8_IV_IN_OUT = IV;
     uint8_t *pu8_key256bit = Key;
 
-    if (fl_size <= 0)
+    if (fl_size == 0 || fl_size >  0x78000 - 1)
     {
-        return -1;
+        LOG_ERROR("fl_size error");
+        return OTA_ERR_SIZE_INVALID;
     }
 
+    status = W25Q16_ReadData(BLOCK_A_START_ADDR,
+        (uint8_t*)&AppSize, sizeof(AppSize));
+    if (status != W25Q_OK || AppSize != fl_size)
+    {
+        LOG_ERROR("fl_size error");
+        return OTA_ERR_SIZE_INVALID;
+    }
+
+    uint32_t enc_total = (AppSize + 15) / 16 * 16;
+    while (total_read_enc < enc_total)
+    {
+        uint32_t remain_enc = enc_total - total_read_enc;
+        uint32_t read_len = (remain_enc > 4096) ? 4096 : remain_enc;
+
+        status = W25Q16_ReadData(BLOCK_A_START_ADDR+4+total_read_enc,
+            g_MemReadbuffer, read_len);
+        if (status != W25Q_OK)
+        {
+            LOG_ERROR("w25q read error");
+            return OTA_ERR_READ_FAILED;
+        }
+
+        for (uint32_t i = 0; i < read_len; i += 16)
+        {
+            Aes_IV_key256bit_Decode(pu8_IV_IN_OUT,
+                g_MemReadbuffer + i, pu8_key256bit);
+        }
 
 
+        // 计算本次应写入B区的明文字节数（注意最后一次可能包含填充）
+        uint32_t write_len = read_len;
+        if (total_read_enc + read_len > AppSize) {
+            write_len = AppSize - total_read_enc;   // 去除填充
+        }
+
+        // 扇区擦除（修正优先级）
+        uint32_t b_addr = BLOCK_B_START_ADDR + total_written;
+        if ((b_addr & 0xFFF) == 0) {   // 4KB对齐
+            W25Q16_SectorErase(b_addr);
+        }
+
+        // 写入B区（只写入有效明文）
+        status = W25Q16_WriteData(b_addr, g_MemReadbuffer, write_len);
+        if (status != W25Q_OK) {
+            LOG_ERROR("Write failed at 0x%08X", b_addr);
+            return OTA_ERR_WRITE_FAILED;
+        }
+
+        total_read_enc += read_len;
+        total_written += write_len;
+    }
+    return OTA_OK;
 }

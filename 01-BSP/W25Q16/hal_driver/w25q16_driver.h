@@ -40,7 +40,8 @@
  * @brief W25Q16 Flash操作状态返回码枚举
  * @enum w25q_status_t
  */
-typedef enum : uint8_t {
+typedef enum: uint8_t
+{
     W25Q_OK                 = 0,  // 操作成功
     W25Q_ERROR              = 1,  // 一般性错误
     W25Q_ADDR_OUT_OF_RANGE  = 2,  // 地址超出范围
@@ -78,6 +79,8 @@ w25q_status_t W25Q16_ChipErase(void);
 w25q_status_t W25Q16_PageProgram(uint32_t addr, const uint8_t *pData, uint16_t len);
 // 读数据（支持任意长度连续读取）
 w25q_status_t W25Q16_ReadData(uint32_t addr, uint8_t *pData, uint32_t len);
+// 跨页写入数据（自动处理分页逻辑，需确保目标区域已擦除）
+w25q_status_t W25Q16_WriteData(uint32_t addr, const uint8_t *pData, uint32_t len);
 void W25Q16_Test(void);
 //******************************** 函数声明 ***********************************//
 

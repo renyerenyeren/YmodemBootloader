@@ -19,7 +19,7 @@
 /**
  * @brief UART缓冲区状态枚举
  */
-typedef enum
+typedef enum: uint8_t
 {
     UART_BUF_IDLE = 0,  ///< 缓冲区空闲（可被DMA写入或已被CPU读取完毕）
     UART_BUF_FULL       ///< 缓冲区已满（等待CPU读取处理）
