@@ -89,9 +89,10 @@ static uint8_t packet_seq = 0;
 /** 已接收文件总字节数 */
 static uint32_t total_bytes = 0;
 
-/** 静态数据包缓冲区 (用于跨UART帧的数据包重组) */
+/** 静态数据包缓冲区 (用于跨UART帧的数据包重组或Flash写入前的安全缓冲) */
 static uint8_t packet_buf[YMODEM_MAX_PACKET_SIZE];
 static uint16_t packet_buf_len = 0;
+static uint8_t temp_data_buf[YMODEM_PACKET_SIZE_1024];  // Flash写入期间的安全缓冲区
 //******************************** Variables ********************************//
 //---------------------------------------------------------------------------//
 //******************************** Functions ********************************//
@@ -225,8 +226,15 @@ static int16_t recv_packet(ymodem_packet_t *packet)
         }
         else
         {
-            LOG_ERROR("Invalid header: 0x%02X", packet->header);
-            return -1;
+            // 无效包头，增加重试计数并继续
+            LOG_DEBUG("Invalid header: 0x%02X, retry", packet->header);
+            retry++;
+            if (retry >= YMODEM_MAX_RETRY)
+            {
+                LOG_ERROR("Header max retry");
+                return -1;
+            }
+            uart_send_byte(NAK);  // 请求重传
         }
     }
 
@@ -431,6 +439,7 @@ static uint8_t process_data(ymodem_packet_t *packet, uint32_t file_addr, uint32_
 {
     uint32_t write_len;
     w25q_status_t status;
+    uint8_t *write_ptr;
 
     // 计算需要写入的字节数 (避免文件末尾的填充0)
     if (total_bytes + packet->data_len > file_info.file_size)
@@ -443,15 +452,27 @@ static uint8_t process_data(ymodem_packet_t *packet, uint32_t file_addr, uint32_
         write_len = packet->data_len;
     }
 
+    // 关键安全检查：如果packet->data指向潜在的DMA缓冲区（指向packet_buf以外），
+    // 则先拷贝到静态缓冲区，避免Flash写入期间DMA缓冲区被覆盖
+    if (packet->data != packet_buf)
+    {
+        write_ptr = temp_data_buf;
+        memcpy(write_ptr, packet->data, write_len);
+        LOG_DEBUG("Copy to safe buffer for Flash write");
+    }
+    else
+    {
+        write_ptr = packet->data;  // packet->data已经是packet_buf，安全
+    }
+
     // Flash扇区对齐擦除
     if (file_addr % 0x1000 == 0)
     {
         W25Q16_SectorErase(file_addr);
     }
 
-    // 零拷贝：直接使用packet->data指针写入Flash
-    // data_ptr可能指向UART DMA缓冲区或静态缓冲区packet_buf
-    status = W25Q16_WriteData(file_addr, packet->data, write_len);
+    // 零拷贝（或安全拷贝后）写入Flash
+    status = W25Q16_WriteData(file_addr, write_ptr, write_len);
     if (status != W25Q_OK)
     {
         LOG_ERROR("Flash write fail at 0x%08X", file_addr);
