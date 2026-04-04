@@ -605,7 +605,7 @@ uint8_t AT24C_ChipErase(void)
 {
     // 1. 创建全0xFF的页缓冲区
     uint8_t blank[AT24C02_PAGE_BYTES];
-    for (uint8_t i = 0; i < AT24C02_PAGE_BYTES; i++) blank[i] = 0xFF;
+    for (uint8_t i = 0; i < AT24C02_PAGE_BYTES; i++) blank[i] = 0x00;
 
     // 2. 按页写入整个芯片
     for (uint16_t addr = 0; addr < AT24C02_TOTAL_BYTES; addr += AT24C02_PAGE_BYTES)
@@ -631,9 +631,9 @@ uint8_t AT24C_ChipErase(void)
 void at24c02_demo(void)
 {
     if (LL_I2C_IsEnabled(I2C1)) {
-        printf("I2C1 is ENABLED.\n");
+        LOG_DEBUG("I2C1 is ENABLED.\n");
     } else {
-        printf("I2C1 is DISABLED.\n");
+        LOG_ERROR("I2C1 is DISABLED.\n");
     }
 
     uint8_t demo_data[] = {"杰圈是区"};

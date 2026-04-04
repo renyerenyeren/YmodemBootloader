@@ -408,7 +408,7 @@ static uint8_t parse_header(ymodem_packet_t *packet, uint32_t *file_addr)
         W25Q16_SectorErase(*file_addr);
     }
 
-    status = W25Q16_PageProgram(*file_addr, (const uint8_t*)&file_size, sizeof(file_size));
+    status = W25Q16_WriteData(*file_addr, (const uint8_t*)&file_size, sizeof(file_size));
     *file_addr += sizeof(file_size);
     if (status != W25Q_OK)
     {
@@ -451,7 +451,7 @@ static uint8_t process_data(ymodem_packet_t *packet, uint32_t file_addr, uint32_
 
     // 零拷贝：直接使用packet->data指针写入Flash
     // data_ptr可能指向UART DMA缓冲区或静态缓冲区packet_buf
-    status = W25Q16_PageProgram(file_addr, packet->data, write_len);
+    status = W25Q16_WriteData(file_addr, packet->data, write_len);
     if (status != W25Q_OK)
     {
         LOG_ERROR("Flash write fail at 0x%08X", file_addr);
@@ -501,7 +501,16 @@ int32_t Ymodem_Receive(uint32_t base_addr, uint32_t max_size)
 
     // 发送'C'请求CRC模式传输
     LOG_DEBUG("Send 'C'");
-    uart_send_byte(CA);
+    // uart_send_byte(CA);
+    uint32_t start = DWT->CYCCNT;
+    while (uart1_rx_get_read_buf() == NULL)
+    {
+        if (DWT_TIMEOUT_CHECK(start, 500000))
+        {
+            start = DWT->CYCCNT;          // 仍保留周期性超时行为
+            uart_send_byte(CA);
+        }
+    }
 
     // 主状态机
     while (1)

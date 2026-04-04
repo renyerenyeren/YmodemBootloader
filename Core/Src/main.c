@@ -126,7 +126,10 @@ int main(void)
   W25Q16_Init();
 
   /*******测试使用******/
-  // at24c02_demo();
+  // uint32_t app_size = 17812;
+  // AT24C_WriteBytes(EEPROM_CURR_APP_SIZE_ADDR, (uint8_t *)&app_size, sizeof(app_size));
+  AT24C_ChipErase();
+  at24c02_demo();
   // internal_flash_demo();
   // uart1_rx_echo_test();
   // W25Q16_Test();
