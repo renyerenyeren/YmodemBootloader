@@ -123,7 +123,7 @@ void JumpToApp(void)
     uint32_t app_stack_top = *(uint32_t *)(APP_START_ADDR);
 
     // 2. 打印调试信息，验证地址和栈顶值
-    LOG_DEBUG("读取到的应用栈顶：%lx\r\n", app_stack_top);
+    // LOG_DEBUG("读取到的应用栈顶：%lx\r\n", app_stack_top);
 
     // 3. 校验栈顶指针是否在合法的RAM范围内
     if (app_stack_top >= 0x20000000 && app_stack_top <= 0x20020000)
