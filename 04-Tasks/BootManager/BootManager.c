@@ -190,7 +190,7 @@ void OTA_StateManager(void)
         }
 
         // 3 将A区的加密固件解密并写入B区
-        ret = ExA_To_ExB_AES(new_fl_size);
+        ret = ExA_To_ExB_AES(&new_fl_size);
         if (ret != OTA_OK)
         {
             LOG_ERROR("Boot dowload failed");
@@ -224,7 +224,7 @@ void OTA_StateManager(void)
         }
 
         // 2 解密固件并写入B区
-        ret = ExA_To_ExB_AES(new_fl_size);
+        ret = ExA_To_ExB_AES(&new_fl_size);
         if (ret != OTA_OK)
         {
             LOG_ERROR("Boot dowload failed");
@@ -248,7 +248,7 @@ void OTA_StateManager(void)
         }
 
         // 2 解密A区的固件并写入B区
-        ret = ExA_To_ExB_AES(new_fl_size);
+        ret = ExA_To_ExB_AES(&new_fl_size);
         if (ret != OTA_OK)
         {
             LOG_ERROR("Boot dowload failed");
@@ -279,7 +279,7 @@ void OTA_StateManager(void)
  * @param  fl_size: 预期的固件大小（用于前置校验）
  * @retval OTA_Status_t: OTA操作状态
  */
-OTA_Status_t ExA_To_ExB_AES(uint32_t fl_size)
+OTA_Status_t ExA_To_ExB_AES(uint32_t *fl_size)
 {
     // 1. 变量定义
     w25q_status_t status;
@@ -298,7 +298,7 @@ OTA_Status_t ExA_To_ExB_AES(uint32_t fl_size)
     // ==========================================
     // 【修改点 1】前置校验：先检查传入参数的有效性
     // ==========================================
-    if (fl_size == 0 || fl_size > MAX_APP_SIZE) {
+    if (*fl_size == 0 || *fl_size > MAX_APP_SIZE) {
         LOG_ERROR("Input fl_size invalid: %u", fl_size);
         return OTA_ERR_SIZE_INVALID;
     }
@@ -324,12 +324,13 @@ OTA_Status_t ExA_To_ExB_AES(uint32_t fl_size)
     real_firmware_offset = fw_len_offset + 4;
 
     // ==========================================
-    // 【修改点 2】核心校验：传入的长度 必须等于 解密后头部的长度
+    // 【修改点 2】核心校验：传入的长度 必须大于 解密后头部的长度，因为加密后的固件有填充
     // ==========================================
-    if (real_firmware_size != fl_size) {
-        LOG_ERROR("Size Mismatch! Input:%u, Header:%u", fl_size, real_firmware_size);
+    if (real_firmware_size > *fl_size) {
+        LOG_ERROR("Size Mismatch! Input:%u, Header:%u", *fl_size, real_firmware_size);
         return OTA_ERR_SIZE_INVALID;
     }
+    *fl_size = real_firmware_size;
 
     // 再次校验大小合理性 (防止 Header 也是乱码导致的巧合)
     if (real_firmware_size == 0 || real_firmware_size > MAX_APP_SIZE) {
@@ -337,7 +338,7 @@ OTA_Status_t ExA_To_ExB_AES(uint32_t fl_size)
         return OTA_ERR_SIZE_INVALID;
     }
 
-    LOG_DEBUG("Header OK: InputSize=%u, FwSize=%u, CustomLen=%u", fl_size, real_firmware_size, custom_data_len);
+    LOG_DEBUG("Header OK: InputSize=%u, FwSize=%u, CustomLen=%u", *fl_size, real_firmware_size, custom_data_len);
 
     // 3. 第二阶段：正式流式解密 & 搬运
     memcpy(aes_iv_copy, IV, 16);
