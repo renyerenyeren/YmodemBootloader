@@ -194,7 +194,7 @@ void OTA_StateManager(void)
         // 4 从EEPROM读取当前应用大小，并将当前应用备份到A区
         AT24C_ReadBytes(EEPROM_CURR_APP_SIZE_ADDR, (uint8_t *)&old_fl_size, 4);
         // ret = App_To_ExA(old_fl_size);
-        ret = App_To_ExA(17816);
+        ret = App_To_ExA(17816);  //因为是第一次下载,当前appsize直接手动写入了
         if (ret != OTA_OK)
         {
             LOG_ERROR("app back up error");
@@ -203,13 +203,13 @@ void OTA_StateManager(void)
 
         // 5 将B区的新固件写入内部Flash并跳转到应用
         ExB_To_App(new_fl_size);
-        // AT24C_WriteBytes(EEPROM_CURR_APP_SIZE_ADDR, (uint8_t *)&new_fl_size, 4);
+        AT24C_WriteBytes(EEPROM_CURR_APP_SIZE_ADDR, (uint8_t *)&new_fl_size, 4);
         JumpToApp();
 
         // 6 如果新固件启动失败，则启动备份的旧固件
         // 启动back up
         ExA_To_App(old_fl_size);
-        // AT24C_WriteBytes(EEPROM_CURR_APP_SIZE_ADDR, (uint8_t *)&old_fl_size, 4);
+        AT24C_WriteBytes(EEPROM_CURR_APP_SIZE_ADDR, (uint8_t *)&old_fl_size, 4);
         JumpToApp();
 
         break;

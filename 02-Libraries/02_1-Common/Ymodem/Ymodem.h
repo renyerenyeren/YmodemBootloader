@@ -46,6 +46,7 @@ typedef enum: uint8_t
     YMODEM_STATE_INIT,            ///< 初始化阶段(接收文件信息包)
     YMODEM_STATE_RX_DATA,         ///< 数据接收阶段
     YMODEM_STATE_FINISH,          ///< 完成阶段
+    YMODEM_STATE_RX_TAIL,
     YMODEM_STATE_ABORT            ///< 中止状态
 } ymodem_state_t;
 
