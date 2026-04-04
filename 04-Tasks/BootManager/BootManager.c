@@ -189,14 +189,14 @@ void OTA_StateManager(void)
             JumpToApp();
         }
 
-        // 3 将A区的加密固件解密并写入B区
-        ret = ExA_To_ExB_AES(&new_fl_size);
-        if (ret != OTA_OK)
-        {
-            LOG_ERROR("Boot dowload failed");
-            JumpToApp();
-        }
-
+        // // 3 将A区的加密固件解密并写入B区
+        // ret = ExA_To_ExB_AES(&new_fl_size);
+        // if (ret != OTA_OK)
+        // {
+        //     LOG_ERROR("Boot dowload failed");
+        //     JumpToApp();
+        // }
+        //
         // // 4 从EEPROM读取当前应用大小，并将当前应用备份到A区
         // AT24C_ReadBytes(EEPROM_CURR_APP_SIZE_ADDR, (uint8_t *)&old_fl_size, 4);
         // // ret = App_To_ExA(old_fl_size);
@@ -206,10 +206,18 @@ void OTA_StateManager(void)
         //     LOG_ERROR("app back up error");
         //     JumpToApp();
         // }
+        //
+        // // 5 将B区的新固件写入内部Flash并跳转到应用
+        // ExB_To_App(new_fl_size);
+        // AT24C_WriteBytes(EEPROM_CURR_APP_SIZE_ADDR, (uint8_t *)&new_fl_size, 4);
+        // JumpToApp();
+        //
+        // ExA_To_App(old_fl_size);
+        // AT24C_WriteBytes(EEPROM_CURR_APP_SIZE_ADDR, (uint8_t *)&old_fl_size, 4);
+        // JumpToApp();
 
-        // 5 将B区的新固件写入内部Flash并跳转到应用
-        ExB_To_App(new_fl_size);
-        AT24C_WriteBytes(EEPROM_CURR_APP_SIZE_ADDR, (uint8_t *)&new_fl_size, 4);
+        ExA_To_App(new_fl_size);
+        // AT24C_WriteBytes(EEPROM_CURR_APP_SIZE_ADDR, (uint8_t *)&old_fl_size, 4);
         JumpToApp();
 
         break;
@@ -554,7 +562,7 @@ OTA_Status_t ExA_To_App(uint32_t fl_size)
         uint32_t read_len = (remain_enc > 4096) ? 4096 : remain_enc;
 
         // 3.2 从外部Flash的A区读取数据
-        w25q_status = W25Q16_ReadData(BLOCK_A_START_ADDR+4+total_read_enc,
+        w25q_status = W25Q16_ReadData(BLOCK_A_START_ADDR+total_read_enc,
             g_MemReadbuffer, read_len);
         if (w25q_status != W25Q_OK)
         {
