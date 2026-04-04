@@ -386,7 +386,6 @@ static uint8_t parse_header(ymodem_packet_t *packet)
 {
     char *p;
     uint32_t file_size = 0;
-    w25q_status_t status;
 
     memset(&file_info, 0, sizeof(ymodem_file_info_t));
 
@@ -595,14 +594,13 @@ int32_t Ymodem_Receive(uint32_t base_addr, uint32_t max_size)
                     }
                     uart_send_byte(ACK);
                     file_addr += bytes_written;
-                    packet_seq++;
+                    packet_seq = (packet_seq +1) % 256;
                     retry = 0;
                 }
                 else if (seq_num == -2)            // EOT
                 {
                     LOG_DEBUG("EOT received");
-                    // 直接回复 ACK（不要 NAK）
-                    uart_send_byte(ACK);
+                    uart_send_byte(NAK);
                     state = YMODEM_STATE_RX_TAIL;
                     retry = 0;
                 }
@@ -627,36 +625,74 @@ int32_t Ymodem_Receive(uint32_t base_addr, uint32_t max_size)
                 break;
 
             case YMODEM_STATE_RX_TAIL:
-                LOG_DEBUG("Waiting for closing packet (timeout 500ms)");
-                // 只等待很短的时间（500ms）接收结束空包
-                uint32_t tail_start = DWT->CYCCNT;
-                int16_t tail_seq = -1;
-                while (DWT_TIMEOUT_CHECK(tail_start, 500000) == 0)
+                uint8_t tail_retry = 0;
+                int16_t tail_seq;
+                while (tail_retry < YMODEM_MAX_RETRY)
                 {
                     tail_seq = recv_packet(&packet);
-                    if (tail_seq == 0)
+                    if (tail_seq == -2)
+                    {
+                        uart_send_byte(ACK);
+                        state = YMODEM_STATE_FINISH;
                         break;
-                    else if (tail_seq == -2 || tail_seq == -3)   // 意外的 EOT/CAN
-                        break;
-                    // 否则继续等
+                    }
+                    tail_retry++;
+                    LOG_DEBUG("Second EOT retry %d", tail_retry);
                 }
-                if (tail_seq == 0)
+                if (tail_retry >= YMODEM_MAX_RETRY)
                 {
-                    LOG_DEBUG("Closing packet received");
-                    uart_send_byte(ACK);
+                    LOG_ERROR("Second EOT not received");
+                    uart_send_byte(CAN);
+                    state = YMODEM_STATE_ABORT;
                 }
-                else
-                {
-                    LOG_DEBUG("No closing packet, finish anyway");
-                    // 不发送 ACK，因为发送端可能已经超时，但文件已完整接收
-                }
-                state = YMODEM_STATE_FINISH;
                 break;
 
             case YMODEM_STATE_FINISH:
-                LOG_DEBUG("Ymodem complete: %u bytes", total_bytes);
-                DWT_Delay_ms(100);
-                return total_bytes;
+                uint8_t finish_retry = 0;
+                uint8_t success = 0;
+
+                // 发送 'C' 请求结束包
+                uart_send_byte('C');
+
+                // 等待全0空包（最多重试3次）
+                while (finish_retry < YMODEM_MAX_RETRY && !success)
+                {
+                    int16_t end_seq = recv_packet(&packet);
+                    if (end_seq == 0)
+                    {
+                        // 检查数据是否全为0
+                        uint8_t all_zero = 1;
+                        for (uint16_t i = 0; i < packet.data_len && all_zero; i++)
+                        {
+                            if (packet.data[i] != 0) all_zero = 0;
+                        }
+                        if (all_zero)
+                        {
+                            uart_send_byte(ACK);
+                            LOG_DEBUG("Empty packet ACKed, session finished");
+                            success = 1;
+                        }
+                        else
+                        {
+                            LOG_ERROR("Empty packet data not all zero");
+                            uart_send_byte(CAN);
+                        }
+                    }
+                    else
+                    {
+                        LOG_DEBUG("Empty packet not received, retry %d", finish_retry+1);
+                        uart_send_byte('C');  // 重发 'C'
+                    }
+                    finish_retry++;
+                }
+                if (success)
+                {
+                    LOG_DEBUG("Ymodem complete: %u bytes", total_bytes);
+                    DWT_Delay_ms(100);
+                    return total_bytes;
+                }
+                LOG_ERROR("Session end failed");
+                return -1;
 
             case YMODEM_STATE_ABORT:
                 LOG_ERROR("Ymodem abort");
@@ -668,7 +704,7 @@ int32_t Ymodem_Receive(uint32_t base_addr, uint32_t max_size)
         }
 
         // 状态检查并退出循环
-        if (state == YMODEM_STATE_ABORT || state == YMODEM_STATE_FINISH)
+        if (state == YMODEM_STATE_ABORT)
         {
             break;
         }
