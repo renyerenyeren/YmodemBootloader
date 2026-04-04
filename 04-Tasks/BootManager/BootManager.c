@@ -336,6 +336,7 @@ OTA_Status_t ExA_To_ExB_AES(uint32_t *fl_size)
         LOG_ERROR("fl_size error");
         return OTA_ERR_SIZE_INVALID;
     }
+    *fl_size = AppSize;
 
     // 5. 计算需要读取的总字节数（按16字节对齐）
     uint32_t enc_total = (AppSize + 15) / 16 * 16;
