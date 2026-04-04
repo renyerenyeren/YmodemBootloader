@@ -10,6 +10,7 @@
 #include "at24c02_driver.h"
 #include "internal_flash.h"
 #include "stm32f4xx.h"
+#include "gpio.h"
 #include "main.h"
 #include "w25q16_driver.h"
 #include "Ymodem.h"
@@ -89,6 +90,9 @@ static void BootLoader_Clear_optimized(void)
 
     // 复位GPIOB (I2C1: PB6/PB7, SPI1: PB3/PB4/PB5, SPI1片选: PB0)
     LL_GPIO_DeInit(GPIOB);
+
+    // 复位GPIOE (按键输入gpio)
+    LL_GPIO_DeInit(GPIOE);
 
     // 复位GPIOH (仅使能时钟)
     LL_GPIO_DeInit(GPIOH);
@@ -170,7 +174,7 @@ void OTA_StateManager(void)
     {
     case NO_APP_UPDATE:
         // 1 检查是否有按键按下，若无则直接跳转到应用程序
-        if (0)  // TODO：这里的判断应该是如果没有按键按下
+        if (!KeScan())
         {
             JumpToApp();
         }

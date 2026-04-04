@@ -27,10 +27,9 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include <stdio.h>
-
-#include "DWT_delay.h"
 #include "uart_prc.h"
 #include "at24c02_driver.h"
+#include "BootManager.h"
 #include "internal_flash.h"
 #include "w25q16_driver.h"
 /* USER CODE END Includes */
@@ -123,7 +122,17 @@ int main(void)
   MX_SPI1_Init();
   /* USER CODE BEGIN 2 */
   uart1_rx_start();
+  DWT_Delay_Init();
+  W25Q16_Init();
 
+  /*******测试使用******/
+  // at24c02_demo();
+  // internal_flash_demo();
+  // uart1_rx_echo_test();
+  // W25Q16_Test();
+  /*******记得删除******/
+
+  OTA_StateManager();
   /* USER CODE END 2 */
 
   /* Infinite loop */
