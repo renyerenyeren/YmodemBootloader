@@ -23,7 +23,7 @@
 //******************************** Defines **********************************//
 //---------------------------------------------------------------------------//
 //******************************** Macros ***********************************//
-#define YMODEM_DEBUG
+// #define YMODEM_DEBUG
 #if defined(YMODEM_DEBUG) && defined(MYDEBUG)
 #define LOG_DEBUG(fmt, ...)  printf("[%s][%s:%d][DEBUG] " fmt "\r\n", \
                              LOG_TAG, __func__, __LINE__, ##__VA_ARGS__)
