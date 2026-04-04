@@ -28,7 +28,7 @@
 //******************************** Defines **********************************//
 //---------------------------------------------------------------------------//
 //******************************** Macros ***********************************//
-#define BOOT_DEBUG
+// #define BOOT_DEBUG
 #if defined(BOOT_DEBUG) && defined(MYDEBUG)
 #define LOG_DEBUG(fmt, ...)  printf("[%s][%s:%d][DEBUG] " fmt "\r\n", \
                              LOG_TAG, __func__, __LINE__, ##__VA_ARGS__)
@@ -188,7 +188,7 @@ void OTA_StateManager(void)
             LOG_ERROR("Ymodem receive failed");
             JumpToApp();
         }
-
+        // TODO:ExA_To_ExB_AES这个解迷的api还是有问题
         // // 3 将A区的加密固件解密并写入B区
         // ret = ExA_To_ExB_AES(&new_fl_size);
         // if (ret != OTA_OK)
@@ -346,7 +346,6 @@ OTA_Status_t ExA_To_ExB_AES(uint32_t *fl_size)
         return OTA_ERR_SIZE_INVALID;
     }
 
-    LOG_DEBUG("Header OK: InputSize=%u, FwSize=%u, CustomLen=%u", *fl_size, real_firmware_size, custom_data_len);
 
     // 3. 第二阶段：正式流式解密 & 搬运
     memcpy(aes_iv_copy, IV, 16);
