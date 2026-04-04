@@ -69,7 +69,7 @@ static int16_t recv_packet(ymodem_packet_t *packet);
  * @param packet 数据包结构体指针
  * @return 0-成功, 非0-失败
  */
-static uint8_t parse_header(ymodem_packet_t *packet, uint32_t *file_addr);
+static uint8_t parse_header(ymodem_packet_t *packet);
 
 /**
  * @brief 处理数据包，直接写入Flash (零拷贝)
@@ -382,7 +382,7 @@ static int16_t recv_packet(ymodem_packet_t *packet)
  * @param packet 数据包结构体指针
  * @return 0-成功, 非0-失败
  */
-static uint8_t parse_header(ymodem_packet_t *packet, uint32_t *file_addr)
+static uint8_t parse_header(ymodem_packet_t *packet)
 {
     char *p;
     uint32_t file_size = 0;
@@ -407,21 +407,6 @@ static uint8_t parse_header(ymodem_packet_t *packet, uint32_t *file_addr)
     else
     {
         LOG_ERROR("No size info");
-        return 1;
-    }
-
-    // Flash扇区对齐擦除
-    if (*file_addr % 0x1000 == 0)
-    {
-        W25Q16_SectorErase(*file_addr);
-    }
-
-    status = W25Q16_WriteData(*file_addr, (const uint8_t*)&file_size, sizeof(file_size));
-    *file_addr += sizeof(file_size);
-    if (status != W25Q_OK)
-    {
-        *file_addr -= sizeof(file_size);
-        LOG_ERROR("Flash write fail at 0x%08X", file_addr);
         return 1;
     }
 
@@ -753,7 +738,7 @@ int32_t Ymodem_Receive(uint32_t base_addr, uint32_t max_size)
                 if (seq_num == 0)
                 {
                     LOG_DEBUG("Header packet OK");
-                    status = parse_header(&packet, &file_addr);
+                    status = parse_header(&packet);
                     if (status != 0)
                     {
                         LOG_ERROR("Parse header fail");
@@ -884,5 +869,19 @@ int32_t Ymodem_Receive(uint32_t base_addr, uint32_t max_size)
                 LOG_ERROR("Invalid state: %d", state);
                 return -1;
         }
+
+        // 状态检查并退出循环
+        if (state == YMODEM_STATE_ABORT || state == YMODEM_STATE_FINISH)
+        {
+            break;
+        }
     }
+
+    // 确保abort状态返回错误
+    if (state == YMODEM_STATE_ABORT)
+    {
+        return -1;
+    }
+
+    return total_bytes;
 }
