@@ -91,7 +91,7 @@ void Error_Handler(void);
 #endif
 
 /* USER CODE BEGIN Private defines */
-
+#define MYDEBUG
 /* USER CODE END Private defines */
 
 #ifdef __cplusplus

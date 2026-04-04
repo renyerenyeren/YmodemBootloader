@@ -25,7 +25,7 @@
 //******************************** Defines **********************************//
 //---------------------------------------------------------------------------//
 //******************************** Macros ***********************************//
-// #define FLASH_DEBUG
+#define FLASH_DEBUG
 #if defined(FLASH_DEBUG) && defined(MYDEBUG)
 #define LOG_DEBUG(fmt, ...)  printf("[%s][%s:%d][DEBUG] " fmt "\r\n", \
                              LOG_TAG, __func__, __LINE__, ##__VA_ARGS__)

@@ -5,6 +5,7 @@
 //******************************** Includes *********************************//
 #include "BootManager.h"
 #include <stdint.h>
+#include <stdio.h>
 
 #include "AES.h"
 #include "at24c02_driver.h"
