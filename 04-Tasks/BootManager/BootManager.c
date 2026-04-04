@@ -286,120 +286,106 @@ void OTA_StateManager(void)
  * @note   协议格式: [4字节自定义Len][自定义Data][4字节固件Len][固件Data] -> AES加密
  * @param  fl_size: 预期的固件大小（用于前置校验）
  * @retval OTA_Status_t: OTA操作状态
+ *//**
+ * @brief  将外部Flash A区的加密固件解密并写入B区
+ * @note   该函数执行以下操作：
+ *         1. 从A区读取固件大小并验证
+ *         2. 循环读取A区的加密数据
+ *         3. 使用AES-256算法解密数据
+ *         4. 将解密后的明文写入B区
+ *         5. 处理数据填充和扇区擦除
+ * @param  fl_size: 固件大小（字节）
+ * @retval OTA_Status_t: OTA操作状态
+ *         - OTA_OK: 操作成功
+ *         - OTA_ERR_SIZE_INVALID: 固件大小无效
+ *         - OTA_ERR_READ_FAILED: 读取失败
+ *         - OTA_ERR_WRITE_FAILED: 写入失败
  */
 OTA_Status_t ExA_To_ExB_AES(uint32_t *fl_size)
 {
-    // 1. 变量定义
-    w25q_status_t status;
-    uint32_t total_read_enc = 0;       // 已读取的密文总字节数
-    uint32_t total_written_plain = 0;  // 已写入B区的有效明文字节数
+    // 1. 初始化变量
+    uint32_t AppSize = 0;                   // 从A区读取的实际应用大小
+    uint32_t total_read_enc = 0;            // 已读取的密文字节数
+    uint32_t total_written = 0;             // 已写入B区的明文字节数
+    w25q_status_t status;                   // W25Q16操作状态
 
-    // 解密相关的状态变量
-    uint8_t  aes_iv_copy[16];          // IV 副本
-    uint8_t *p_iv = aes_iv_copy;
+    // 2. 初始化AES解密参数
+    uint8_t *pu8_IV_IN_OUT = IV;            // AES初始化向量
+    uint8_t *pu8_key256bit = Key;           // AES-256位密钥
 
-    // 从解密后的头中提取的信息
-    uint32_t custom_data_len = 0;
-    uint32_t real_firmware_size = 0;
-    uint32_t real_firmware_offset = 0;
-
-    // ==========================================
-    // 【修改点 1】前置校验：先检查传入参数的有效性
-    // ==========================================
-    if (*fl_size == 0 || *fl_size > MAX_APP_SIZE) {
-        LOG_ERROR("Input fl_size invalid: %u", fl_size);
-        return OTA_ERR_SIZE_INVALID;
-    }
-
-    // 2. 第一阶段：预解密头部，获取真实信息
-    uint32_t header_read_len = 256;
-
-    // 2.1 读取头部密文
-    status = W25Q16_ReadData(BLOCK_A_START_ADDR, g_MemReadbuffer, header_read_len);
-    if (status != W25Q_OK) return OTA_ERR_READ_FAILED;
-
-    // 2.2 解密头部 (临时 IV)
-    uint8_t temp_iv[16];
-    memcpy(temp_iv, IV, 16);
-    for (uint32_t i = 0; i < header_read_len; i += 16) {
-        Aes_IV_key256bit_Decode(temp_iv, g_MemReadbuffer + i, Key);
-    }
-
-    // 2.3 解析头部
-    custom_data_len = *(uint32_t*)g_MemReadbuffer;
-    uint32_t fw_len_offset = 4 + custom_data_len;
-    real_firmware_size = *(uint32_t*)(g_MemReadbuffer + fw_len_offset);
-    real_firmware_offset = fw_len_offset + 4;
-
-    // ==========================================
-    // 【修改点 2】核心校验：传入的长度 必须大于 解密后头部的长度，因为加密后的固件有填充
-    // ==========================================
-    if (real_firmware_size > *fl_size) {
-        LOG_ERROR("Size Mismatch! Input:%u, Header:%u", *fl_size, real_firmware_size);
-        return OTA_ERR_SIZE_INVALID;
-    }
-    *fl_size = real_firmware_size;
-
-    // 再次校验大小合理性 (防止 Header 也是乱码导致的巧合)
-    if (real_firmware_size == 0 || real_firmware_size > MAX_APP_SIZE) {
-        LOG_ERROR("FW size in header invalid: %u", real_firmware_size);
-        return OTA_ERR_SIZE_INVALID;
-    }
-
-
-    // 3. 第二阶段：正式流式解密 & 搬运
-    memcpy(aes_iv_copy, IV, 16);
-    p_iv = aes_iv_copy;
-    total_read_enc = 0;
-    uint32_t plain_global_cursor = 0;
-
-    while (total_written_plain < real_firmware_size)
+    // 3. 检查固件大小是否有效
+    if (*fl_size == 0 || *fl_size >  MAX_APP_SIZE-1)
     {
-        // 3.1 读取密文
-        uint32_t read_len = 4096;
-        status = W25Q16_ReadData(BLOCK_A_START_ADDR + total_read_enc,
-                                  g_MemReadbuffer, read_len);
-        if (status != W25Q_OK) return OTA_ERR_READ_FAILED;
-
-        // 3.2 解密
-        for (uint32_t i = 0; i < read_len; i += 16) {
-            Aes_IV_key256bit_Decode(p_iv, g_MemReadbuffer + i, Key);
-        }
-
-        // 3.3 计算当前块的有效写入范围
-        uint32_t buf_start = 0;
-
-        // 跳过头部
-        if (plain_global_cursor < real_firmware_offset) {
-            uint32_t skip = real_firmware_offset - plain_global_cursor;
-            buf_start = (skip > read_len) ? read_len : skip;
-        }
-
-        // 计算写入长度
-        uint32_t bytes_left = real_firmware_size - total_written_plain;
-        uint32_t valid_bytes = read_len - buf_start;
-        uint32_t write_now = (valid_bytes > bytes_left) ? bytes_left : valid_bytes;
-
-        if (write_now > 0) {
-            uint32_t b_addr = BLOCK_B_START_ADDR + total_written_plain;
-
-            // 擦除检查
-            if ((b_addr & 0xFFF) == 0) {
-                 W25Q16_SectorErase(b_addr);
-            }
-
-            // 写入
-            status = W25Q16_WriteData(b_addr, g_MemReadbuffer + buf_start, write_now);
-            if (status != W25Q_OK) return OTA_ERR_WRITE_FAILED;
-
-            total_written_plain += write_now;
-        }
-
-        plain_global_cursor += read_len;
-        total_read_enc += read_len;
+        LOG_ERROR("fl_size error");
+        return OTA_ERR_SIZE_INVALID;
     }
 
-    LOG_DEBUG("Success! Decrypted %u bytes to B区.", total_written_plain);
+    // 4 从A区读取固件真实大小
+    // 4.1 从A区读取16字节的固件加密信息
+    status = W25Q16_ReadData(BLOCK_A_START_ADDR,g_MemReadbuffer, 16);
+    if (status != W25Q_OK)
+    {
+        LOG_ERROR("w25q read error");
+        return OTA_ERR_READ_FAILED;
+    }
+    // 4.2 解析固件信息
+    Aes_IV_key256bit_Decode(pu8_IV_IN_OUT,g_MemReadbuffer, pu8_key256bit);
+    AppSize = *(uint32_t *)(g_MemReadbuffer + 12);
+    if (AppSize+16 > *fl_size)
+    {
+        LOG_ERROR("fl_size error");
+        return OTA_ERR_SIZE_INVALID;
+    }
+
+    // 5. 计算需要读取的总字节数（按16字节对齐）
+    uint32_t enc_total = (AppSize + 15) / 16 * 16;
+
+    // 6. 循环读取、解密并写入数据
+    while (total_read_enc < enc_total)
+    {
+        // 6.1 计算本次读取的长度（最大4096字节）
+        uint32_t remain_enc = enc_total - total_read_enc;
+        uint32_t read_len = (remain_enc > 4096) ? 4096 : remain_enc;
+
+        // 6.2 从A区读取加密数据
+        status = W25Q16_ReadData(BLOCK_A_START_ADDR+16+total_read_enc,
+            g_MemReadbuffer, read_len);
+        if (status != W25Q_OK)
+        {
+            LOG_ERROR("w25q read error");
+            return OTA_ERR_READ_FAILED;
+        }
+
+        // 6.3 对数据进行AES解密（16字节一块）
+        for (uint32_t i = 0; i < read_len; i += 16)
+        {
+            Aes_IV_key256bit_Decode(pu8_IV_IN_OUT,
+                g_MemReadbuffer + i, pu8_key256bit);
+        }
+
+        // 6.4 计算本次应写入B区的明文字节数（注意最后一次可能包含填充）
+        uint32_t write_len = read_len;
+        if (total_read_enc + read_len > AppSize) {
+            write_len = AppSize - total_read_enc;   // 去除填充
+        }
+
+        // 6.5 扇区擦除（修正优先级）
+        uint32_t b_addr = BLOCK_B_START_ADDR + total_written;
+        if ((b_addr & 0xFFF) == 0) {   // 4KB对齐
+            W25Q16_SectorErase(b_addr);
+        }
+
+        // 6.6 写入B区（只写入有效明文）
+        status = W25Q16_WriteData(b_addr, g_MemReadbuffer, write_len);
+        if (status != W25Q_OK) {
+            LOG_ERROR("Write failed at 0x%08X", b_addr);
+            return OTA_ERR_WRITE_FAILED;
+        }
+
+        // 6.7 更新已读取和已写入的字节数
+        total_read_enc += read_len;
+        total_written += write_len;
+    }
     return OTA_OK;
 }
 
