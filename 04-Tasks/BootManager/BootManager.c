@@ -123,7 +123,7 @@ void JumpToApp(void)
     uint32_t app_stack_top = *(uint32_t *)(APP_START_ADDR);
 
     // 2. 打印调试信息，验证地址和栈顶值
-    // LOG_DEBUG("读取到的应用栈顶：%lx\r\n", app_stack_top);
+    LOG_DEBUG("读取到的应用栈顶：%lx\r\n", app_stack_top);
 
     // 3. 校验栈顶指针是否在合法的RAM范围内
     if (app_stack_top >= 0x20000000 && app_stack_top <= 0x20020000)
@@ -188,37 +188,33 @@ void OTA_StateManager(void)
             LOG_ERROR("Ymodem receive failed");
             JumpToApp();
         }
-        // TODO:ExA_To_ExB_AES这个解迷的api还是有问题
-        // // 3 将A区的加密固件解密并写入B区
-        // ret = ExA_To_ExB_AES(&new_fl_size);
-        // if (ret != OTA_OK)
-        // {
-        //     LOG_ERROR("Boot dowload failed");
-        //     JumpToApp();
-        // }
-        //
-        // // 4 从EEPROM读取当前应用大小，并将当前应用备份到A区
-        // AT24C_ReadBytes(EEPROM_CURR_APP_SIZE_ADDR, (uint8_t *)&old_fl_size, 4);
-        // // ret = App_To_ExA(old_fl_size);
-        // ret = App_To_ExA(17816);  //因为是第一次下载,当前appsize直接手动写入了
-        // if (ret != OTA_OK)
-        // {
-        //     LOG_ERROR("app back up error");
-        //     JumpToApp();
-        // }
-        //
-        // // 5 将B区的新固件写入内部Flash并跳转到应用
-        // ExB_To_App(new_fl_size);
-        // AT24C_WriteBytes(EEPROM_CURR_APP_SIZE_ADDR, (uint8_t *)&new_fl_size, 4);
-        // JumpToApp();
-        //
-        // ExA_To_App(old_fl_size);
-        // AT24C_WriteBytes(EEPROM_CURR_APP_SIZE_ADDR, (uint8_t *)&old_fl_size, 4);
-        // JumpToApp();
+        // 3 将A区的加密固件解密并写入B区
+        ret = ExA_To_ExB_AES(&new_fl_size);
+        if (ret != OTA_OK)
+        {
+            LOG_ERROR("Boot dowload failed");
+            JumpToApp();
+        }
 
-        ExA_To_App(new_fl_size);
-        // AT24C_WriteBytes(EEPROM_CURR_APP_SIZE_ADDR, (uint8_t *)&old_fl_size, 4);
+        // 4 从EEPROM读取当前应用大小，并将当前应用备份到A区
+        AT24C_ReadBytes(EEPROM_CURR_APP_SIZE_ADDR, (uint8_t *)&old_fl_size, 4);
+        ret = App_To_ExA(old_fl_size);
+        // ret = App_To_ExA(17824);  //因为是第一次下载,当前appsize直接手动写入了
+        if (ret != OTA_OK)
+        {
+            LOG_ERROR("app back up error");
+            JumpToApp();
+        }
+
+        // 5 将B区的新固件写入内部Flash并跳转到应用
+        ExB_To_App(new_fl_size);
+        AT24C_WriteBytes(EEPROM_CURR_APP_SIZE_ADDR, (uint8_t *)&new_fl_size, 4);
         JumpToApp();
+
+        ExA_To_App(old_fl_size);
+        AT24C_WriteBytes(EEPROM_CURR_APP_SIZE_ADDR, (uint8_t *)&old_fl_size, 4);
+        JumpToApp();
+
 
         break;
 
